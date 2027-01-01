@@ -21,6 +21,7 @@ import { FAILURES } from "@/constants/failures";
 import { INTEGRATIONS } from "@/constants/integrations";
 import {
   DOCS_URL,
+  GITHUB_URL,
   INSTALL_COMMAND,
   NAV_LINKS,
   SITE_DESCRIPTION,
@@ -70,12 +71,20 @@ export default function Page() {
             </a>
           ))}
         </nav>
-        <a
-          className={buttonVariants({ size: "lg", variant: "outline" })}
-          href={DOCS_URL}
-        >
-          Docs
-        </a>
+        <div className="flex items-center gap-2">
+          <a
+            className={buttonVariants({ size: "lg", variant: "ghost" })}
+            href={GITHUB_URL}
+          >
+            GitHub
+          </a>
+          <a
+            className={buttonVariants({ size: "lg", variant: "outline" })}
+            href={DOCS_URL}
+          >
+            Docs
+          </a>
+        </div>
       </header>
 
       <main>
@@ -240,12 +249,20 @@ export default function Page() {
       <footer className="border-border border-t">
         <div className="text-muted-foreground mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm lg:px-8">
           <span>Made by Dominik. MIT licensed.</span>
-          <a
-            className="hover:text-foreground transition-colors"
-            href={DOCS_URL}
-          >
-            Docs
-          </a>
+          <div className="flex gap-6">
+            <a
+              className="hover:text-foreground transition-colors"
+              href={DOCS_URL}
+            >
+              Docs
+            </a>
+            <a
+              className="hover:text-foreground transition-colors"
+              href={GITHUB_URL}
+            >
+              GitHub
+            </a>
+          </div>
         </div>
         <Dither
           back="--background"

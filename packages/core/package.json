@@ -15,7 +15,13 @@
     "webhooks"
   ],
   "homepage": "https://webhook-sdk.com",
+  "bugs": "https://github.com/mezotv/webhook-sdk/issues",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mezotv/webhook-sdk.git",
+    "directory": "packages/core"
+  },
   "files": [
     "dist",
     "README.md",

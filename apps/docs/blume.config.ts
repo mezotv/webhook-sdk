@@ -35,6 +35,7 @@ export default defineConfig({
       },
     },
   },
+  github: { owner: "mezotv", repo: "webhook-sdk", dir: "apps/docs" },
   navigation: {
     tabs: [
       { label: "Guide", path: "/" },
