@@ -23,29 +23,18 @@ export const WebhooksLive = Layer.merge(
   worker({ concurrency: 20 }),
 ).pipe(Layer.provide([QueueLive, StoreLive, nodeHttpClient]));`;
 
-export const RECEIVE_SAMPLE = `import { WebhookVerifier } from "@webhook-sdk/core";
+export const RECEIVE_SAMPLE = `import { handleWebhook } from "@webhook-sdk/core";
 import { Config, Effect } from "effect";
 import { InvoicePaid } from "./events.ts";
+import { runtime } from "./runtime.ts";
 
-const receive = Effect.fn("receive")(function* (request: Request) {
-  const verifier = yield* WebhookVerifier;
-  const event = yield* verifier.receive([InvoicePaid], {
-    secret: yield* Config.Redacted("WEBHOOK_SECRET"),
-    headers: request.headers,
-    body: yield* Effect.promise(() => request.text()),
-  });
-  yield* Effect.logInfo("Paid", event.data.invoiceId);
-  return new Response(null, { status: 204 });
+const handle = handleWebhook({
+  events: [InvoicePaid],
+  secret: Config.Redacted("WEBHOOK_SECRET"),
+  onEvent: (event) => Effect.logInfo("Paid", event.data.invoiceId),
 });
 
-export const POST = (request: Request) =>
-  receive(request).pipe(
-    Effect.catchTag("SignatureError", () =>
-      Effect.succeed(new Response(null, { status: 401 })),
-    ),
-    Effect.provide(WebhookVerifier.layer),
-    Effect.runPromise,
-  );`;
+export const POST = (request: Request) => runtime.runPromise(handle(request));`;
 
 export const SERVER_SAMPLE = `curl https://hooks.example.com/v1/tenants/acme/messages \\
   -H "Authorization: Bearer $WEBHOOK_API_KEY" \\

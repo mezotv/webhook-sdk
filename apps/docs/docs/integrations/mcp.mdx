@@ -126,7 +126,7 @@ export const POST = (request: Request) =>
   );
 ```
 
-The server sends `Verification` while you subscribe and expects `reply` back. Skip repeats by `subscriptionId` and `eventId` together.
+The server sends `Verification` while you subscribe and expects `reply` back. To skip repeats, wrap your code in [`processOnce`](/receiving#options) with `eventId` as the `id` and `subscriptionId` as the `source`.
 
 ## With the official SDK
 

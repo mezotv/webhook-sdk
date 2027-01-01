@@ -36,3 +36,10 @@ export const AttemptRow = Schema.Struct({
   ...DeliveryAttempt.fields,
   attemptedAt: Timestamp,
 });
+
+export const ReceiptTokenRows = Schema.Array(
+  Schema.Struct({ token: Schema.String }),
+);
+export const ReceiptStateRows = Schema.Array(
+  Schema.Struct({ processed: Schema.Boolean }),
+);

@@ -135,11 +135,11 @@ export default function Page() {
           id="receiving"
         >
           <div className="flex max-w-md flex-col gap-4">
-            <Heading>Check the signature and get a typed event</Heading>
+            <Heading>Checked signatures and no repeats by default</Heading>
             <Text tone="muted">
-              Signatures follow the Standard Webhooks spec, so your customers
-              can verify them with any library that supports it. In TypeScript
-              they can use this one.
+              handleWebhook refuses unsigned requests and runs each event ID
+              once, even when retries arrive at the same time. It works with any
+              sender that follows the Standard Webhooks spec.
             </Text>
           </div>
           <CodeBlock
