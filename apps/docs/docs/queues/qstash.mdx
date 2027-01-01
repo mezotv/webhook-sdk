@@ -1,0 +1,73 @@
+---
+title: Upstash QStash
+description: Run webhook deliveries without a polling worker by letting QStash call your app.
+---
+
+QStash is called over HTTP, so there is no extra package to install.
+
+```ts queue.ts
+import { qstash } from "@webhook-sdk/core/qstash";
+import { Config, Effect, Layer } from "effect";
+
+export const QueueLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return qstash({
+      token: yield* Config.Redacted("QSTASH_TOKEN"),
+      currentSigningKey: yield* Config.Redacted("QSTASH_CURRENT_SIGNING_KEY"),
+      nextSigningKey: yield* Config.Redacted("QSTASH_NEXT_SIGNING_KEY"),
+      destination: "https://example.com/api/webhook-jobs",
+    });
+  }),
+);
+```
+
+## Add the route
+
+QStash calls `destination` when a job is due. Hand those requests to `QstashReceiver`, which checks QStash's signature and passes the job to the worker.
+
+```ts runtime.ts
+import { Webhooks, worker } from "@webhook-sdk/core";
+import { nodeHttpClient } from "@webhook-sdk/core/node";
+import { Layer, ManagedRuntime } from "effect";
+import { QueueLive } from "./queue.ts";
+import { StoreLive } from "./store.ts";
+
+export const runtime = ManagedRuntime.make(
+  Layer.merge(Webhooks.layer, worker()).pipe(
+    Layer.provideMerge(QueueLive),
+    Layer.provide([StoreLive, nodeHttpClient]),
+  ),
+);
+```
+
+```ts route.ts
+import { QstashReceiver } from "@webhook-sdk/core/qstash";
+import { Effect } from "effect";
+import { runtime } from "./runtime.ts";
+
+export const POST = (request: Request) =>
+  runtime.runPromise(
+    Effect.gen(function* () {
+      const receiver = yield* QstashReceiver;
+      return yield* receiver.handle(request);
+    }),
+  );
+```
+
+Keep `worker()` in the layer. It registers the code that handles jobs.
+
+:::note
+On a serverless platform the recovery loop only runs while an instance is awake. Call `webhooks.recover` from a cron job as well.
+:::
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `token` | Required | Your QStash token |
+| `currentSigningKey`, `nextSigningKey` | Required | The keys that verify QStash's requests |
+| `destination` | Required | The public URL of your route |
+| `baseUrl` | `https://qstash.upstash.io` | The QStash API, for another region or the local dev server |
+| `maxDelay` | `7 days` | The longest delay your plan allows. Longer waits are split. |
+
+QStash retries a job up to 3 times when your route fails. Each retry counts as a QStash message.

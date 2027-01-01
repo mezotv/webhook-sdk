@@ -1,0 +1,29 @@
+---
+title: BullMQ
+description: Run webhook deliveries on Redis with BullMQ.
+---
+
+```package-install
+npm install bullmq ioredis
+```
+
+```ts queue.ts
+import { bullmq } from "@webhook-sdk/core/bullmq";
+import { Config, Effect, Layer } from "effect";
+
+export const QueueLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return bullmq({
+      connection: { url: yield* Config.NonEmptyString("REDIS_URL") },
+    });
+  }),
+);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `connection` | Required | A BullMQ [connection](https://docs.bullmq.io/guide/connections) |
+| `queueName` | `webhooks` | The name of the queue |
+| `prefix` | BullMQ's default | The prefix of its Redis keys |
+
+Set Redis to `maxmemory-policy noeviction`, as BullMQ recommends. Otherwise Redis can drop waiting jobs, which then have to wait for the recovery loop.

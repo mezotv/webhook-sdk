@@ -1,0 +1,94 @@
+name: webhook-sdk
+configs:
+  hosted-databases:
+    content: |
+      CREATE DATABASE svix;
+      CREATE DATABASE outpost;
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: webhooks
+      POSTGRES_PASSWORD: webhooks
+      POSTGRES_DB: webhooks
+    configs:
+      - source: hosted-databases
+        target: /docker-entrypoint-initdb.d/hosted.sql
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U webhooks
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    ports: ["127.0.0.1:55432:5432"]
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:56379:6379"]
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 3s
+      timeout: 10s
+      retries: 20
+    ports: ["127.0.0.1:55672:5672", "127.0.0.1:55673:15672"]
+  sqs:
+    image: softwaremill/elasticmq-native:latest
+    ports: ["127.0.0.1:59324:9324"]
+  qstash:
+    image: public.ecr.aws/upstash/qstash:latest
+    command: qstash dev
+    ports: ["127.0.0.1:58080:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  svix:
+    image: svix/svix-server:latest
+    profiles: [hosted]
+    environment:
+      SVIX_DB_DSN: postgresql://webhooks:webhooks@postgres/svix
+      SVIX_REDIS_DSN: redis://redis:6379
+      SVIX_JWT_SECRET: local-only-secret
+      SVIX_RETRY_SCHEDULE: "[1,2]"
+      SVIX_WHITELIST_SUBNETS: "[0.0.0.0/0]"
+      WAIT_FOR: "true"
+    command: svix-server --run-migrations
+    ports: ["127.0.0.1:58071:8071"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  outpost-migrate:
+    image: hookdeck/outpost:v1.11.1
+    profiles: [hosted]
+    command: migrate apply --yes
+    environment: &outpost
+      API_KEY: local-only-key
+      API_JWT_SECRET: local-only-secret
+      AES_ENCRYPTION_SECRET: local-only-secret
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_DATABASE: "2"
+      POSTGRES_URL: postgres://webhooks:webhooks@postgres:5432/outpost?sslmode=disable
+      RABBITMQ_SERVER_URL: amqp://guest:guest@rabbitmq:5672
+      DESTINATIONS_WEBHOOK_MODE: standard
+      RETRY_SCHEDULE: "1,2"
+      LOG_BATCH_THRESHOLD_SECONDS: "1"
+      TOPICS: invoice.paid,invoice.voided,customer.created
+      TOPICS_ALLOW_WILDCARDS: "true"
+      DISABLE_TELEMETRY: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+  outpost:
+    image: hookdeck/outpost:v1.11.1
+    profiles: [hosted]
+    environment: *outpost
+    ports: ["127.0.0.1:53333:3333"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      outpost-migrate:
+        condition: service_completed_successfully

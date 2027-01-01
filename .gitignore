@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.turbo/
+.vessel/
+.blume/
+.vercel/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+apps/web/app/globals.css
+apps/docs/openapi.json

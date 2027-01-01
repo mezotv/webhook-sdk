@@ -1,0 +1,66 @@
+---
+title: Receiving webhooks
+description: Verify signatures and turn the request into a typed event.
+---
+
+`WebhookVerifier` checks the signature and the age of a request. It has no queue or database behind it, so a receiver only needs `@webhook-sdk/core` and `effect`.
+
+```ts route.ts
+import { WebhookVerifier } from "@webhook-sdk/core";
+import { Config, Effect } from "effect";
+import { InvoicePaid } from "./events.ts";
+
+const receive = Effect.fn("receive")(function* (request: Request) {
+  const verifier = yield* WebhookVerifier;
+  const event = yield* verifier.receive([InvoicePaid], {
+    secret: yield* Config.Redacted("WEBHOOK_SECRET"),
+    headers: request.headers,
+    body: yield* Effect.promise(() => request.text()),
+  });
+  yield* Effect.logInfo("Paid", event.data.invoiceId);
+  return new Response(null, { status: 204 });
+});
+
+export const POST = (request: Request) =>
+  receive(request).pipe(
+    Effect.catchTag("SignatureError", () =>
+      Effect.succeed(new Response(null, { status: 401 })),
+    ),
+    Effect.catchTag("UnknownEventType", () =>
+      Effect.succeed(new Response(null, { status: 204 })),
+    ),
+    Effect.provide(WebhookVerifier.layer),
+    Effect.runPromise,
+  );
+```
+
+:::warning
+Pass the raw request body. A body that was parsed and turned back into a string can differ from the one that was signed.
+:::
+
+## Errors
+
+| Error | When |
+| --- | --- |
+| `SignatureError` | A header is missing, the timestamp is more than 5 minutes off or no signature matches. See `reason`. |
+| `UnknownEventType` | The signature is valid but the event isn't in your list |
+| `InvalidPayload` | The signature is valid but the data doesn't match the schema |
+| `InvalidSecret` | The secret isn't a valid `whsec_` value |
+
+Use `verify` instead of `receive` to check the signature and get the raw body back. Both accept a list of secrets, so you can keep two active during a rotation, and a `tolerance` for the timestamp.
+
+## Skip repeats
+
+`event.id` is the `webhook-id` header. It stays the same across retries and replays. Store it with your change and ignore the request if you have seen it before.
+
+## Verify in another language
+
+Requests carry the three [Standard Webhooks](https://www.standardwebhooks.com) headers:
+
+| Header | Value |
+| --- | --- |
+| `webhook-id` | The message ID |
+| `webhook-timestamp` | Unix time in seconds |
+| `webhook-signature` | One or more `v1,<base64>` signatures separated by spaces |
+
+The signature is an HMAC-SHA256 of `{id}.{timestamp}.{body}`. Its key is the secret without `whsec_`, decoded from base64.

@@ -1,0 +1,34 @@
+---
+title: Amazon SQS
+description: Run webhook deliveries on a standard SQS queue.
+---
+
+```package-install
+npm install @aws-sdk/client-sqs
+```
+
+```ts queue.ts
+import { sqs } from "@webhook-sdk/core/sqs";
+import { Config, Effect, Layer } from "effect";
+
+export const QueueLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return sqs({
+      queueUrl: yield* Config.NonEmptyString("SQS_QUEUE_URL"),
+      client: { region: "eu-central-1" },
+    });
+  }),
+);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `queueUrl` | Required | The URL of a standard queue |
+| `client` | `{}` | Options for the AWS `SQSClient` |
+| `visibilityTimeoutSeconds` | `60` | How long a job stays hidden while a worker has it. Keep it above the delivery timeout. |
+
+Create the queue yourself. FIFO queues don't work because they can't delay single messages.
+
+SQS delays a message for 15 minutes at most. A job that has to wait longer comes back every 15 minutes and is sent again until it is due, so a delivery that uses the whole schedule costs about 300 extra round trips.
+
+The role needs `sqs:SendMessage`, `sqs:ReceiveMessage` and `sqs:DeleteMessage`.

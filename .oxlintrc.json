@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "no-underscore-dangle": ["warn", { "allow": ["_tag"] }],
+    "unicorn/consistent-function-scoping": "off"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/.blume/**",
+    "**/.vessel/**",
+    "**/.vercel/**"
+  ]
+}

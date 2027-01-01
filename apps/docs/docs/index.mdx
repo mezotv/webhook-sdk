@@ -1,0 +1,28 @@
+---
+title: Introduction
+description: What Webhook SDK does, which queues it runs on and when to use it.
+---
+
+Webhook SDK sends webhooks from your TypeScript app to your customers' endpoints. It signs each request, retries failures on a schedule and keeps a log of every attempt.
+
+It is built on [Effect](https://effect.website). Every part is a service with a layer, and every failure is a typed error.
+
+You bring a queue and a database:
+
+| Part | Options |
+| --- | --- |
+| Queue | [BullMQ](/queues/bullmq), [RabbitMQ](/queues/rabbitmq), [Amazon SQS](/queues/sqs), [Upstash QStash](/queues/qstash), [in memory](/queues/memory) or [your own](/queues/custom) |
+| Store | [Postgres](/storage) or in memory |
+
+All queues implement one interface, so the code that sends webhooks doesn't change when the queue does. If you would rather not run one, [Svix or Hookdeck Outpost](/hosted) can deliver for you behind the same code.
+
+## Two ways to run it
+
+- **Inside your app.** Install `@webhook-sdk/core` and call it from your own code. Start with the [quickstart](/quickstart).
+- **As its own server.** Run the included [HTTP backend](/server) and call it from any language.
+
+## Receiving webhooks
+
+The same package [verifies signatures](/receiving) on the receiving side. Signatures follow the [Standard Webhooks](https://www.standardwebhooks.com) spec, so your customers can also use any library that supports it.
+
+The same event definitions also work for [MCP events](/integrations/mcp), so agents can subscribe to them through mcp-use.

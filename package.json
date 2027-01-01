@@ -1,0 +1,44 @@
+{
+  "name": "webhook-sdk-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@aws-sdk/client-sqs": "3.1200.0",
+      "@effect/platform-node": "4.2.3",
+      "@effect/sql-pg": "4.2.3",
+      "@types/node": "24.10.1",
+      "amqplib": "2.4.5",
+      "bullmq": "6.9.13",
+      "effect": "4.2.3",
+      "ioredis": "6.2.0",
+      "typescript": "7.1.2"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "check-types": "turbo run check-types",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "check": "bun run lint && bun run format:check && bun run check-types",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down"
+  },
+  "devDependencies": {
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "turbo": "2.11.19",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "packageManager": "bun@1.5.0"
+}

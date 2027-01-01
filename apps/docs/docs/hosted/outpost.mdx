@@ -1,0 +1,40 @@
+---
+title: Hookdeck Outpost
+description: Deliver webhooks through Hookdeck Outpost, hosted or self-hosted.
+---
+
+Outpost is Hookdeck's service for outgoing webhooks. It is called over HTTP, so there is no extra package to install.
+
+```ts webhooks.ts
+import { outpost } from "@webhook-sdk/core/outpost";
+import { Config, Effect, Layer } from "effect";
+
+export const WebhooksLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return outpost({ apiKey: yield* Config.Redacted("OUTPOST_API_KEY") });
+  }),
+);
+```
+
+## Set up Outpost
+
+Set these before you create the first endpoint. The names are the ones a self-hosted Outpost reads.
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `DESTINATIONS_WEBHOOK_MODE` | `standard` | Signs requests so that `WebhookVerifier` can check them |
+| `TOPICS` | Your event names | Outpost rejects names it doesn't know |
+| `TOPICS_ALLOW_WILDCARDS` | `true` | Needed for patterns such as `invoice.*` |
+
+## Good to know
+
+- Outpost doesn't store a message that matches no endpoint, so `getMessage` fails with `MessageNotFound` for it.
+- A delivery shows as `failed` after each failed attempt, even while Outpost still plans to retry it.
+- `listEndpoints` only returns endpoints created through this SDK.
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `apiKey` | Required | Your Outpost API key |
+| `baseUrl` | Hookdeck's hosted API | The address of your own Outpost, including `/api/v1` |

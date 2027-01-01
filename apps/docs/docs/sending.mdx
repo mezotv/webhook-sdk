@@ -1,0 +1,113 @@
+---
+title: Sending events
+description: Define typed events, send them once and read the delivery log.
+---
+
+## Typed events
+
+`defineEvent` pairs a name with a schema. `send` then only accepts matching data.
+
+```ts events.ts
+import { defineEvent } from "@webhook-sdk/core";
+import { Schema } from "effect";
+
+export const InvoicePaid = defineEvent(
+  "invoice.paid",
+  Schema.Struct({
+    invoiceId: Schema.String,
+    amount: Schema.Int,
+    paidAt: Schema.DateTimeUtcFromString,
+  }),
+);
+```
+
+Names are made of letters, digits, `_` and `-`, separated by dots.
+
+The endpoint receives this body:
+
+```json
+{
+  "type": "invoice.paid",
+  "timestamp": "2027-01-01T09:30:00.000Z",
+  "data": {
+    "invoiceId": "inv_204",
+    "amount": 4900,
+    "paidAt": "2027-01-01T09:29:58.000Z"
+  }
+}
+```
+
+## Send without a schema
+
+Use `sendRaw` when the event name is only known at runtime. The data must be valid JSON.
+
+```ts send-raw.ts
+import { TenantId, Webhooks } from "@webhook-sdk/core";
+import { Effect } from "effect";
+
+export const sendRaw = Effect.gen(function* () {
+  const webhooks = yield* Webhooks;
+  yield* webhooks.sendRaw({
+    tenantId: TenantId.make("acme"),
+    type: "invoice.voided",
+    data: { invoiceId: "inv_204" },
+  });
+});
+```
+
+## Tenants
+
+Every endpoint and message belongs to a tenant, usually one of your customers. An event is only sent to endpoints of its own tenant.
+
+## Idempotency keys
+
+Pass `idempotencyKey` when your own code may run twice, for example in a job that retries. A second send with the same key and tenant creates nothing new and returns the first message with `duplicate: true`.
+
+```ts idempotent.ts
+import { TenantId, Webhooks } from "@webhook-sdk/core";
+import { Effect } from "effect";
+
+export const voidInvoice = Effect.gen(function* () {
+  const webhooks = yield* Webhooks;
+  const { duplicate } = yield* webhooks.sendRaw({
+    tenantId: TenantId.make("acme"),
+    type: "invoice.voided",
+    data: { invoiceId: "inv_204" },
+    idempotencyKey: "inv_204:voided",
+  });
+  return duplicate;
+});
+```
+
+## Read the log and replay
+
+```ts replay.ts
+import { type MessageId, TenantId, Webhooks } from "@webhook-sdk/core";
+import { Effect } from "effect";
+
+const tenantId = TenantId.make("acme");
+
+export const replayFailed = Effect.fn("replayFailed")(function* (
+  messageId: MessageId,
+) {
+  const webhooks = yield* Webhooks;
+  const deliveries = yield* webhooks.listDeliveries({ tenantId, messageId });
+  for (const { id: deliveryId, status } of deliveries) {
+    if (status === "failed") {
+      const attempts = yield* webhooks.listAttempts({ tenantId, deliveryId });
+      yield* Effect.log(attempts.at(-1)?.error);
+      yield* webhooks.replay({ tenantId, deliveryId });
+    }
+  }
+});
+```
+
+A replay starts the retry schedule again and keeps the `webhook-id`. It fails with `DeliveryInProgress` while the delivery is being sent.
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Waiting for its first or next attempt |
+| `delivering` | A worker is sending it |
+| `succeeded` | The endpoint answered with a 2xx status |
+| `failed` | Every attempt failed or the endpoint answered 410 |
+| `cancelled` | The endpoint was deleted or disabled before the attempt |

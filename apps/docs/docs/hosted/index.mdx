@@ -1,0 +1,31 @@
+---
+title: Use a hosted provider
+description: Let Svix or Hookdeck Outpost deliver your webhooks and keep the same code.
+---
+
+[Svix](/hosted/svix) and [Hookdeck Outpost](/hosted/outpost) store, sign, retry and deliver webhooks themselves. With either one you don't need a queue, a database or a worker. The layer replaces `Webhooks.layer`, and the code that sends webhooks and manages endpoints stays as it is.
+
+```ts webhooks.ts
+import { svix } from "@webhook-sdk/core/svix";
+import { Config, Effect, Layer } from "effect";
+
+export const WebhooksLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return svix({ token: yield* Config.Redacted("SVIX_TOKEN") });
+  }),
+);
+```
+
+## What changes
+
+| | Your own queue | Svix | Hookdeck Outpost |
+| --- | --- | --- | --- |
+| Retry schedule, timeout and automatic disabling | `deliveryOptions` | Set in Svix | Set in Outpost |
+| Deliveries returned by `send` | One per endpoint | Empty. Call `listDeliveries`. | One per endpoint |
+| Idempotency keys are remembered | As long as the message is stored | About a day | One hour by default |
+| `delivering` status | Yes | Yes | No |
+| `recover` | Re-queues lost jobs | Does nothing | Does nothing |
+
+Customers can verify the requests with the same [receiver](/receiving) in every case. Svix sends its headers as `svix-id`, `svix-timestamp` and `svix-signature`, and `WebhookVerifier` reads both names.
+
+Messages and endpoints aren't moved when you switch. Endpoints you created before have to be created again at the provider.

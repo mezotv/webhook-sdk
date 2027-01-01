@@ -1,0 +1,36 @@
+---
+title: Security
+description: How requests are signed, how internal addresses are blocked and what you need to protect.
+---
+
+## Signatures
+
+Every request is signed with the endpoint's own secret. The timestamp is part of the signature, so an old request can't be sent again after the receiver's tolerance, which is 5 minutes by default.
+
+## Private networks
+
+Customers choose the URLs your servers call. Without a check, someone could register an address inside your network and read the answer in the delivery log.
+
+By default an endpoint must use `https`, have no username or password in its URL and point to a public address. The URL is checked when it is saved and again before each attempt.
+
+`nodeHttpClient` also checks the address a hostname resolves to when it connects. That stops a public name that points to a private address.
+
+:::danger
+Use `nodeHttpClient` for your workers. Another HTTP client only gets the URL check, which can't see where a hostname points.
+:::
+
+Turn on `allowPrivateNetworks` for local development, or when only your own team registers endpoints.
+
+```ts local.ts
+import { deliveryOptions } from "@webhook-sdk/core";
+
+export const LocalOptions = deliveryOptions({ allowPrivateNetworks: true });
+```
+
+## Data at rest
+
+Postgres stores payloads, responses and signing secrets as plain text. A secret has to be readable to sign with it. Limit who can read the `webhook_` tables and encrypt the disk.
+
+## Redirects
+
+Redirects aren't followed, so an endpoint can't forward a signed payload to another address.

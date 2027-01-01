@@ -1,0 +1,42 @@
+---
+title: Storage
+description: Keep messages, deliveries and endpoints in Postgres.
+---
+
+The store holds endpoints, messages, deliveries and attempts. It decides what has been sent, so losing the queue loses nothing.
+
+## Postgres
+
+```package-install
+npm install @effect/sql-pg
+```
+
+```ts store.ts
+import { PgClient } from "@effect/sql-pg";
+import { postgres } from "@webhook-sdk/core/postgres";
+import { Config, Layer } from "effect";
+
+export const StoreLive = postgres.pipe(
+  Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })),
+);
+```
+
+`postgres` runs its migrations at startup and tracks them in `webhook_migrations`. To run them as a separate step, use `postgresMigrations` in your deploy script and `postgresStore` in your app.
+
+:::warning
+Nothing is deleted for you. Messages and attempts stay until you remove them, so plan a cleanup job if you send a lot.
+:::
+
+## In memory
+
+`memoryStore` keeps everything in the process and loses it on restart. Use it in tests and demos.
+
+```ts memory-store.ts
+import { memoryStore } from "@webhook-sdk/core";
+
+export const StoreLive = memoryStore;
+```
+
+## Your own
+
+Implement the `WebhookStore` service to use another database. `claimDelivery` must be atomic: of two workers that claim the same attempt, only one may get it.

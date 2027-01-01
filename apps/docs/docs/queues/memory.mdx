@@ -1,0 +1,25 @@
+---
+title: In memory
+description: Run without a broker in tests and local development.
+---
+
+`memoryQueue` keeps jobs in the process. It works when the code that sends and the worker run in the same process.
+
+```ts testing.ts
+import {
+  deliveryOptions,
+  memoryQueue,
+  memoryStore,
+  Webhooks,
+  worker,
+} from "@webhook-sdk/core";
+import { nodeHttpClient } from "@webhook-sdk/core/node";
+import { Layer } from "effect";
+
+export const WebhooksTest = Layer.merge(Webhooks.layer, worker()).pipe(
+  Layer.provide([memoryQueue, memoryStore, nodeHttpClient]),
+  Layer.provide(deliveryOptions({ allowPrivateNetworks: true })),
+);
+```
+
+Jobs are lost when the process stops. With a [Postgres store](/storage) the recovery loop queues them again after a restart.

@@ -1,0 +1,30 @@
+---
+title: RabbitMQ
+description: Run webhook deliveries on RabbitMQ without the delayed message plugin.
+---
+
+```package-install
+npm install amqplib
+```
+
+```ts queue.ts
+import { rabbitmq } from "@webhook-sdk/core/rabbitmq";
+import { Config, Effect, Layer } from "effect";
+
+export const QueueLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return rabbitmq({
+      url: yield* Config.Redacted("RABBITMQ_URL"),
+    });
+  }),
+);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `url` | Required | An `amqp://` or `amqps://` URL |
+| `queueName` | `webhooks` | The main queue, and the start of the delay queues' names |
+
+The adapter declares a durable quorum queue and a set of delay queues. A waiting job sits in a delay queue until it expires into the main one. If it arrives early, it is sent back for the time that is left.
+
+The user in the URL needs permission to declare queues.

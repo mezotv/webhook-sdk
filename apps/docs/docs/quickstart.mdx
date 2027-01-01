@@ -1,0 +1,103 @@
+---
+title: Quickstart
+description: Send your first signed webhook with BullMQ and Postgres.
+---
+
+This guide uses BullMQ and Postgres. To use something else, swap the layer in `queue.ts`. You need Node.js 22.19 or newer.
+
+## Install
+
+```package-install
+npm install @webhook-sdk/core effect @effect/platform-node @effect/sql-pg bullmq ioredis
+```
+
+## Pick a queue and a store
+
+```ts queue.ts
+import { bullmq } from "@webhook-sdk/core/bullmq";
+import { Config, Effect, Layer } from "effect";
+
+export const QueueLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return bullmq({
+      connection: { url: yield* Config.NonEmptyString("REDIS_URL") },
+    });
+  }),
+);
+```
+
+```ts store.ts
+import { PgClient } from "@effect/sql-pg";
+import { postgres } from "@webhook-sdk/core/postgres";
+import { Config, Layer } from "effect";
+
+export const StoreLive = postgres.pipe(
+  Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })),
+);
+```
+
+The Postgres layer creates its tables when it starts.
+
+## Define an event
+
+```ts events.ts
+import { defineEvent } from "@webhook-sdk/core";
+import { Schema } from "effect";
+
+export const InvoicePaid = defineEvent(
+  "invoice.paid",
+  Schema.Struct({ invoiceId: Schema.String, amount: Schema.Int }),
+);
+```
+
+## Register an endpoint and send
+
+```ts main.ts
+import { NodeRuntime } from "@effect/platform-node";
+import { TenantId, Webhooks, worker } from "@webhook-sdk/core";
+import { nodeHttpClient } from "@webhook-sdk/core/node";
+import { Effect, Layer, Redacted } from "effect";
+import { InvoicePaid } from "./events.ts";
+import { QueueLive } from "./queue.ts";
+import { StoreLive } from "./store.ts";
+
+const tenantId = TenantId.make("acme");
+
+const program = Effect.gen(function* () {
+  const webhooks = yield* Webhooks;
+
+  const { endpoint, secret } = yield* webhooks.createEndpoint({
+    tenantId,
+    url: "https://example.com/webhooks",
+    events: ["invoice.*"],
+  });
+  yield* Effect.log(endpoint.id, Redacted.value(secret));
+
+  yield* webhooks.send(InvoicePaid, {
+    tenantId,
+    data: { invoiceId: "inv_204", amount: 4900 },
+  });
+  return yield* Effect.never;
+});
+
+const WebhooksLive = Layer.merge(
+  Webhooks.layer,
+  worker({ concurrency: 20 }),
+).pipe(Layer.provide([QueueLive, StoreLive, nodeHttpClient]));
+
+program.pipe(Effect.provide(WebhooksLive), NodeRuntime.runMain);
+```
+
+Replace the URL with an endpoint you control, then start it:
+
+```bash
+REDIS_URL=redis://localhost:6379 \
+DATABASE_URL=postgres://localhost:5432/app \
+node main.ts
+```
+
+The program prints the endpoint's signing secret. Give it to the receiver, who uses it to [verify requests](/receiving).
+
+:::note
+Endpoints must use `https` and a public address. To send to `localhost` while you develop, turn on [`allowPrivateNetworks`](/security#private-networks).
+:::

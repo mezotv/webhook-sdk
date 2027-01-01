@@ -1,0 +1,164 @@
+---
+title: MCP events and mcp-use
+description: Publish webhook events to MCP clients, receive them from MCP servers and keep mcp-use subscriptions in Postgres.
+---
+
+[MCP events](https://modelcontextprotocol.io/extensions/events/overview) let an agent subscribe to something on an MCP server and be told when it happens. They are signed the same way as webhooks. `@webhook-sdk/core/mcp` lets one `defineEvent` serve both, and it works with [mcp-use](https://mcp-use.com/docs/typescript/server/events) and the official MCP TypeScript SDK.
+
+:::note
+MCP events are still in beta and mcp-use marks its API as experimental. This was checked against mcp-use 2.15 and the official SDK 2.6.
+:::
+
+## Publish an event
+
+Pass your event to `server.event()`. The client sees the schema, and mcp-use handles subscriptions, signing and retries.
+
+```ts server.ts
+import { mcpEvent } from "@webhook-sdk/core/mcp";
+import { Schema } from "effect";
+import { MCPServer } from "mcp-use";
+import { InvoicePaid } from "./events.ts";
+import { eventsStore } from "./mcp-store.ts";
+
+export const server = new MCPServer({
+  name: "billing",
+  version: "1.0.0",
+  events: { store: eventsStore },
+});
+
+export const invoicePaid = server.event(
+  mcpEvent(InvoicePaid, {
+    description: "An invoice was paid",
+    arguments: Schema.Struct({
+      invoiceId: Schema.optionalKey(Schema.String),
+    }),
+  }),
+);
+```
+
+`arguments` is what a client can filter on. By default mcp-use delivers an event when each argument equals the field of the same name in the data.
+
+:::warning
+A filter doesn't check access. If events belong to different customers, add mcp-use's `onSubscribe` and `match` next to `mcpEvent`, or every subscriber gets every event.
+:::
+
+Then emit it where you send the webhook:
+
+```ts invoice-paid.ts
+import { TenantId, Webhooks } from "@webhook-sdk/core";
+import { emitMcpEvent } from "@webhook-sdk/core/mcp";
+import { Effect } from "effect";
+import { InvoicePaid } from "./events.ts";
+import { invoicePaid } from "./server.ts";
+
+export const notifyPaid = Effect.fn("notifyPaid")(function* (
+  data: (typeof InvoicePaid)["data"]["Type"],
+) {
+  const webhooks = yield* Webhooks;
+  const { message } = yield* webhooks.send(InvoicePaid, {
+    tenantId: TenantId.make("acme"),
+    data,
+    idempotencyKey: `${data.invoiceId}:paid`,
+  });
+  yield* emitMcpEvent(InvoicePaid, invoicePaid, { data, eventId: message.id });
+});
+```
+
+`emitMcpEvent` fails with `McpEmitError` when the event can't be stored. Use the message ID as `eventId` so that clients can skip repeats.
+
+## Keep subscriptions in Postgres
+
+mcp-use keeps subscriptions in memory unless you give it a store. `postgresMcpEventsStore` creates its tables and keeps subscriptions, waiting retries and the event log there, so they survive a restart and several servers can share them.
+
+```ts mcp-store.ts
+import { PgClient } from "@effect/sql-pg";
+import { postgresMcpEventsStore } from "@webhook-sdk/core/mcp";
+import { Config, ManagedRuntime } from "effect";
+
+const runtime = ManagedRuntime.make(
+  PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }),
+);
+
+export const eventsStore = await runtime.runPromise(postgresMcpEventsStore);
+```
+
+Keep the runtime for as long as the server runs, because it holds the database connection. Set `MCP_USE_PLATFORM_SECRET` to have mcp-use encrypt the signing secrets it stores.
+
+## Receive events from an MCP server
+
+`receiveMcpEvent` checks the signature and returns one of four results. It works with any server that follows the spec.
+
+```ts route.ts
+import { WebhookVerifier } from "@webhook-sdk/core";
+import { receiveMcpEvent } from "@webhook-sdk/core/mcp";
+import { Config, Effect } from "effect";
+import { InvoicePaid } from "./events.ts";
+
+const receive = Effect.fn("receive")(function* (request: Request) {
+  const delivery = yield* receiveMcpEvent([InvoicePaid], {
+    secret: yield* Config.Redacted("MCP_WEBHOOK_SECRET"),
+    headers: request.headers,
+    body: yield* Effect.promise(() => request.text()),
+  });
+  switch (delivery._tag) {
+    case "Verification":
+      return Response.json(delivery.reply);
+    case "Event":
+      yield* Effect.logInfo("Paid", delivery.data.invoiceId);
+      break;
+    case "Gap":
+      yield* Effect.logWarning("Some events were missed");
+      break;
+    case "Terminated":
+      yield* Effect.logWarning("Unsubscribed", delivery.error.message);
+      break;
+  }
+  return new Response(null, { status: 204 });
+});
+
+export const POST = (request: Request) =>
+  receive(request).pipe(
+    Effect.catchTag("SignatureError", () =>
+      Effect.succeed(new Response(null, { status: 401 })),
+    ),
+    Effect.provide(WebhookVerifier.layer),
+    Effect.runPromise,
+  );
+```
+
+The server sends `Verification` while you subscribe and expects `reply` back. Skip repeats by `subscriptionId` and `eventId` together.
+
+## With the official SDK
+
+`registerEvent` takes the name separately, and its `emit` takes one object:
+
+```ts official.ts
+import { EventsExtension } from "@modelcontextprotocol/server/ext/events";
+import { emitMcpEvent, mcpEvent } from "@webhook-sdk/core/mcp";
+import { Schema } from "effect";
+import { InvoicePaid } from "./events.ts";
+
+export const events = new EventsExtension();
+
+const { name, ...definition } = mcpEvent(InvoicePaid, {
+  description: "An invoice was paid",
+  arguments: Schema.Struct({}),
+});
+const registered = events.registerEvent(name, {
+  ...definition,
+  emitOnly: true,
+});
+
+export const notifyPaid = (invoiceId: string, amount: number) =>
+  emitMcpEvent(
+    InvoicePaid,
+    {
+      emit: async (data, options) =>
+        registered.emit({
+          data,
+          ...(options?.eventId ? { eventId: options.eventId } : {}),
+        }),
+    },
+    { data: { invoiceId, amount }, eventId: `${invoiceId}:paid` },
+  );
+```

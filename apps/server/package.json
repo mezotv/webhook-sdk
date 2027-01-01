@@ -1,0 +1,27 @@
+{
+  "name": "@webhook-sdk/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "start": "node dist/main.js",
+    "check-types": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sqs": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@effect/sql-pg": "catalog:",
+    "@webhook-sdk/core": "workspace:*",
+    "amqplib": "catalog:",
+    "bullmq": "catalog:",
+    "effect": "catalog:",
+    "ioredis": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@webhook-sdk/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

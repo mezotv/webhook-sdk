@@ -1,0 +1,65 @@
+---
+title: Your own queue
+description: Add a queue by implementing two functions.
+---
+
+Provide a layer for `WebhookQueue`. This small example shows the shape:
+
+```ts queue.ts
+import {
+  type DeliveryJob,
+  QueueError,
+  WebhookQueue,
+} from "@webhook-sdk/core";
+import { type Duration, Effect, Layer } from "effect";
+
+interface Broker {
+  publish: (job: DeliveryJob, delay: Duration.Duration) => Promise<void>;
+  next: () => Promise<{ job: DeliveryJob; ack: () => Promise<void> }>;
+}
+
+const fail = (operation: string) => (cause: unknown) =>
+  new QueueError({ driver: "my-broker", operation, cause });
+
+export const myQueue = (broker: Broker) =>
+  Layer.succeed(
+    WebhookQueue,
+    WebhookQueue.of({
+      send: (job, delay) =>
+        Effect.tryPromise({
+          try: () => broker.publish(job, delay),
+          catch: fail("send"),
+        }),
+      run: (handler, { concurrency }) => {
+        const consume = Effect.tryPromise({
+          try: () => broker.next(),
+          catch: fail("receive"),
+        }).pipe(
+          Effect.flatMap(({ job, ack }) =>
+            handler(job).pipe(
+              Effect.andThen(
+                Effect.tryPromise({ try: ack, catch: fail("ack") }),
+              ),
+              Effect.catchCause((cause) =>
+                Effect.logError("A delivery job failed", cause),
+              ),
+            ),
+          ),
+          Effect.forever,
+        );
+        return Effect.all(
+          Array.from({ length: concurrency }, () => consume),
+          { concurrency: "unbounded", discard: true },
+        ).pipe(Effect.andThen(Effect.never));
+      },
+    }),
+  );
+```
+
+## Rules
+
+- **Acknowledge a job after the handler succeeds.** If the handler fails, leave the job so the broker delivers it again.
+- **Delivering twice is fine.** The store claims each attempt once and drops repeats.
+- **Delivering early is fine.** The worker sends an early job back with the time that is left, so a broker with a maximum delay works.
+- **Never drop a handler's job when `run` stops.** Let it finish or leave it unacknowledged.
+- **Fail with `QueueError` when the connection is lost.** `worker()` starts `run` again with a growing wait.

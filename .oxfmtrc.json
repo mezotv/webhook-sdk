@@ -1,0 +1,12 @@
+{
+  "printWidth": 80,
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/.blume/**",
+    "**/.vessel/**",
+    "**/.vercel/**",
+    "bun.lock",
+    "apps/web/components/**",
+    "**/*.mdx"
+  ]
+}

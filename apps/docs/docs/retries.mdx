@@ -1,0 +1,62 @@
+---
+title: Retries and options
+description: The default retry schedule and every delivery option you can change.
+---
+
+Any answer outside 2xx counts as a failure, and so does a timeout or a connection error. Redirects aren't followed, so a 3xx is a failure too.
+
+| Attempt | Wait before it | Time since the first |
+| --- | --- | --- |
+| 1 | None | 0 |
+| 2 | 5 seconds | 5 s |
+| 3 | 5 minutes | 5 min |
+| 4 | 30 minutes | 35 min |
+| 5 | 2 hours | 2 h 35 min |
+| 6 | 5 hours | 7 h 35 min |
+| 7 | 10 hours | 17 h 35 min |
+| 8 | 14 hours | 31 h 35 min |
+| 9 | 20 hours | 51 h 35 min |
+| 10 | 24 hours | 75 h 35 min |
+
+Each wait is lengthened by up to 10% at random so that retries don't all arrive together. After attempt 10 the delivery is `failed` and you can [replay](/sending#read-the-log-and-replay) it.
+
+## Special answers
+
+- **410 Gone** disables the endpoint and ends the delivery.
+- **429 and 503 with `Retry-After`** make the next attempt wait at least that long, up to 24 hours.
+
+## Change the options
+
+Provide `deliveryOptions` beneath the other layers. Options you leave out keep their default.
+
+```ts webhooks.ts
+import { deliveryOptions, Webhooks, worker } from "@webhook-sdk/core";
+import { nodeHttpClient } from "@webhook-sdk/core/node";
+import { Layer } from "effect";
+import { QueueLive } from "./queue.ts";
+import { StoreLive } from "./store.ts";
+
+export const WebhooksLive = Layer.merge(Webhooks.layer, worker()).pipe(
+  Layer.provide([QueueLive, StoreLive, nodeHttpClient]),
+  Layer.provide(
+    deliveryOptions({
+      retrySchedule: ["10 seconds", "1 minute", "1 hour"],
+      timeout: "5 seconds",
+    }),
+  ),
+);
+```
+
+## All options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `retrySchedule` | See above | The wait before each retry. An empty list turns retries off. |
+| `jitter` | `0.1` | The largest share of random time added to a wait |
+| `timeout` | `15 seconds` | How long the endpoint has to answer |
+| `responseBodyLimit` | `4096` | How many bytes of the answer are kept in the log |
+| `secretOverlap` | `24 hours` | How long the old secret stays valid after a rotation |
+| `recoveryGrace` | `5 minutes` | How overdue a delivery must be before it is recovered |
+| `recoveryInterval` | `1 minute` | How often the recovery loop runs |
+| `allowPrivateNetworks` | `false` | Allows `http` and [private addresses](/security#private-networks) |
+| `userAgent` | `webhook-sdk/0.1` | The `User-Agent` header |

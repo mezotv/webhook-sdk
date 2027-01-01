@@ -1,0 +1,21 @@
+{
+  "name": "@webhook-sdk/docs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "openapi": "node scripts/openapi.ts",
+    "dev": "bun run openapi && blume dev",
+    "build": "bun run openapi && blume build",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@webhook-sdk/core": "workspace:*",
+    "blume": "2.3.2",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

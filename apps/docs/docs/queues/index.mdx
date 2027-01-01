@@ -1,0 +1,33 @@
+---
+title: Choose a queue
+description: One interface for every queue, and how the supported ones differ.
+---
+
+Every queue provides the same service, `WebhookQueue`:
+
+```ts
+interface WebhookQueue {
+  send: (
+    job: DeliveryJob,
+    delay: Duration.Duration,
+  ) => Effect.Effect<void, QueueError>;
+  run: <E, R>(
+    handler: (job: DeliveryJob) => Effect.Effect<void, E, R>,
+    options: { concurrency: number },
+  ) => Effect.Effect<never, QueueError, R>;
+}
+```
+
+Use the one you already run. If you have none, BullMQ is a good default for a long-running server and QStash suits serverless apps.
+
+| Queue | Import | Extra packages | Where retries wait |
+| --- | --- | --- | --- |
+| [BullMQ](/queues/bullmq) | `/bullmq` | `bullmq`, `ioredis` | Delayed jobs in Redis |
+| [RabbitMQ](/queues/rabbitmq) | `/rabbitmq` | `amqplib` | Queues that expire into the main one |
+| [Amazon SQS](/queues/sqs) | `/sqs` | `@aws-sdk/client-sqs` | SQS, 15 minutes at a time |
+| [Upstash QStash](/queues/qstash) | `/qstash` | None | QStash, which calls your app |
+| [In memory](/queues/memory) | `.` | None | The process |
+
+## Switching queues
+
+Retry state lives in the store, so you can switch without moving jobs. Deploy with the new queue and the recovery loop puts waiting deliveries on it once they are due.

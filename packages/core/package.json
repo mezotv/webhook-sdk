@@ -1,0 +1,119 @@
+{
+  "name": "@webhook-sdk/core",
+  "version": "0.1.0",
+  "description": "Send, sign, retry and verify webhooks with Effect, on the queue you already run.",
+  "keywords": [
+    "bullmq",
+    "effect",
+    "hookdeck",
+    "mcp",
+    "qstash",
+    "rabbitmq",
+    "sqs",
+    "standard-webhooks",
+    "svix",
+    "webhooks"
+  ],
+  "homepage": "https://webhook-sdk.com",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres/index.d.ts",
+      "default": "./dist/postgres/index.js"
+    },
+    "./bullmq": {
+      "types": "./dist/bullmq/index.d.ts",
+      "default": "./dist/bullmq/index.js"
+    },
+    "./rabbitmq": {
+      "types": "./dist/rabbitmq/index.d.ts",
+      "default": "./dist/rabbitmq/index.js"
+    },
+    "./sqs": {
+      "types": "./dist/sqs/index.d.ts",
+      "default": "./dist/sqs/index.js"
+    },
+    "./qstash": {
+      "types": "./dist/qstash/index.d.ts",
+      "default": "./dist/qstash/index.js"
+    },
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "default": "./dist/api/index.js"
+    },
+    "./svix": {
+      "types": "./dist/svix/index.d.ts",
+      "default": "./dist/svix/index.js"
+    },
+    "./outpost": {
+      "types": "./dist/outpost/index.d.ts",
+      "default": "./dist/outpost/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "default": "./dist/mcp/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "check-types": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-sqs": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@types/node": "catalog:",
+    "@webhook-sdk/typescript-config": "workspace:*",
+    "amqplib": "catalog:",
+    "bullmq": "catalog:",
+    "effect": "catalog:",
+    "ioredis": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@aws-sdk/client-sqs": "^3.1200.0",
+    "@effect/platform-node": "^4.2.3",
+    "amqplib": "^2.4.0",
+    "bullmq": "^6.9.0",
+    "effect": "^4.2.3",
+    "ioredis": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-sqs": {
+      "optional": true
+    },
+    "@effect/platform-node": {
+      "optional": true
+    },
+    "amqplib": {
+      "optional": true
+    },
+    "bullmq": {
+      "optional": true
+    },
+    "ioredis": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}

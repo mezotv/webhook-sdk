@@ -1,0 +1,29 @@
+---
+title: How it works
+description: The path of a webhook from your code to the endpoint and what is guaranteed on the way.
+---
+
+1. `send` checks the data against the event's schema. It then writes one message and one delivery for each matching endpoint to the store.
+2. Each delivery goes on the queue as a small job that holds its ID and attempt number. The payload stays in the store.
+3. A worker takes the job, claims the delivery in the store and sends the signed request.
+4. The result is saved as an attempt. If it failed, a new job is queued for the next try.
+
+## What is guaranteed
+
+**Deliveries survive a queue outage.** The store is written first. If the queue is unreachable, `send` still succeeds and the recovery loop queues the delivery later.
+
+**Deliveries survive a crashed worker.** A claim expires shortly after the request timeout. The recovery loop then queues the delivery again.
+
+**An endpoint can get the same webhook twice.** A worker can die after the endpoint answered and before the result was saved. Receivers should skip a `webhook-id` they have already handled.
+
+**Order isn't guaranteed.** A retried webhook can arrive after a newer one. Compare the `timestamp` in the payload when order matters.
+
+## Recovery
+
+`worker()` includes the recovery loop. It runs every minute and looks for deliveries that are overdue by more than 5 minutes. Both times are [options](/retries#all-options).
+
+If your workers can all be stopped for a while, add the `recovery` layer to your API process too. Running it in several processes is safe.
+
+## Tracing
+
+Sending, delivering and verifying create Effect spans. Trace headers are never sent to endpoints.

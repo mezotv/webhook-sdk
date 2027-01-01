@@ -1,0 +1,48 @@
+---
+title: Endpoints
+description: Register where webhooks go, filter events, rotate secrets and disable endpoints.
+---
+
+```ts endpoints.ts
+import { TenantId, Webhooks } from "@webhook-sdk/core";
+import { Effect } from "effect";
+
+const tenantId = TenantId.make("acme");
+
+export const manageEndpoint = Effect.gen(function* () {
+  const webhooks = yield* Webhooks;
+
+  const { endpoint, secret } = yield* webhooks.createEndpoint({
+    tenantId,
+    url: "https://example.com/webhooks",
+    description: "Billing system",
+    events: ["invoice.*", "customer.created"],
+  });
+  const ref = { tenantId, endpointId: endpoint.id };
+
+  yield* webhooks.updateEndpoint({ ...ref, disabled: true });
+  yield* webhooks.updateEndpoint({ ...ref, disabled: false });
+  yield* webhooks.deleteEndpoint(ref);
+  return secret;
+});
+```
+
+## Filter events
+
+| Pattern | Matches |
+| --- | --- |
+| `*` | Every event. This is the default. |
+| `invoice.paid` | Only that event |
+| `invoice.*` | Every event that starts with `invoice.` |
+
+## Signing secrets
+
+Each endpoint has its own secret, which starts with `whsec_`. `createEndpoint` returns it and `getSecret` reads it again later. Secrets are `Redacted`, so they don't show up in logs.
+
+`rotateSecret` creates a new secret. For the next 24 hours requests carry a signature for both the new and the old one, which gives the receiver time to switch. Set `secretOverlap` to change that time.
+
+## Disabled endpoints
+
+An endpoint is disabled when you set `disabled: true` or when it answers `410 Gone`. `disabledReason` tells you which: `manual` or `gone`.
+
+Disabled endpoints get no new deliveries. Ones that are already waiting become `cancelled`. Set `disabled: false` to turn the endpoint back on.

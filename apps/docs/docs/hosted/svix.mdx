@@ -1,0 +1,35 @@
+---
+title: Svix
+description: Deliver webhooks through Svix, hosted or self-hosted.
+---
+
+Svix is called over HTTP, so there is no extra package to install.
+
+```ts webhooks.ts
+import { svix } from "@webhook-sdk/core/svix";
+import { Config, Effect, Layer } from "effect";
+
+export const WebhooksLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return svix({ token: yield* Config.Redacted("SVIX_TOKEN") });
+  }),
+);
+```
+
+## How it maps
+
+| Here | In Svix |
+| --- | --- |
+| Tenant | Application with the tenant ID as its `uid`. It is created the first time you need it. |
+| Exact events such as `invoice.paid` | Event types. Missing ones are registered for you. |
+| Patterns such as `invoice.*` | Channels on the endpoint and the message |
+| Idempotency key | `eventId`, hashed |
+
+Svix allows 10 channels, so an endpoint that uses a pattern can list at most 10 events. Endpoints created in the Svix dashboard show up in `listEndpoints` too.
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `token` | Required | Your Svix API token |
+| `baseUrl` | The region in your token | The address of your own Svix server |

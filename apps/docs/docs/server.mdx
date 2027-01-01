@@ -1,0 +1,95 @@
+---
+title: Run the server
+description: Run the HTTP backend with its own workers and call it from any language.
+---
+
+The repository includes a backend in `apps/server`. It puts an HTTP API in front of the SDK and runs the workers.
+
+## Start it locally
+
+```bash
+bun install
+bun run services:up
+cp apps/server/.env.example apps/server/.env
+bun run --cwd packages/core build
+bun run --cwd apps/server dev
+```
+
+`services:up` starts Postgres and every supported broker in Docker. The server listens on port 4000. It shows its own API docs at `/docs`.
+
+## Send an event
+
+```bash
+curl http://localhost:4000/v1/tenants/acme/endpoints \
+  -H "Authorization: Bearer change-me" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "http://localhost:5000/webhooks", "events": ["invoice.*"] }'
+
+curl http://localhost:4000/v1/tenants/acme/messages \
+  -H "Authorization: Bearer change-me" \
+  -H "Content-Type: application/json" \
+  -d '{ "type": "invoice.paid", "data": { "invoiceId": "inv_204" } }'
+```
+
+The [HTTP API](/api) lists every route.
+
+## Call it from Effect
+
+`WebhookClient` is a typed client made from the same API definition.
+
+```ts client.ts
+import { TenantId } from "@webhook-sdk/core";
+import { WebhookClient } from "@webhook-sdk/core/api";
+import { Config, Effect, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+
+const ClientLive = Layer.unwrap(
+  Effect.gen(function* () {
+    return WebhookClient.layer({
+      baseUrl: "http://localhost:4000",
+      apiKey: yield* Config.Redacted("WEBHOOK_API_KEY"),
+    });
+  }),
+).pipe(Layer.provide(FetchHttpClient.layer));
+
+export const send = Effect.gen(function* () {
+  const client = yield* WebhookClient;
+  return yield* client.messages.send({
+    params: { tenantId: TenantId.make("acme") },
+    payload: { type: "invoice.paid", data: { invoiceId: "inv_204" } },
+  });
+}).pipe(Effect.provide(ClientLive));
+```
+
+## Deploy it
+
+Build with `bun run build`, then run `node apps/server/dist/main.js`. Set `ALLOW_PRIVATE_NETWORKS=false`, since the example file turns it on for local use.
+
+One API key gives access to every tenant. Keep the server private and call it from your own backend.
+
+To scale the API and the workers apart, run the same build twice with `ROLE=api` and `ROLE=worker`. QStash needs `ROLE=all`, because its jobs arrive over HTTP.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `WEBHOOK_API_KEY` | Required | The key clients send as a bearer token |
+| `QUEUE` | Required | `bullmq`, `rabbitmq`, `sqs`, `qstash` or `memory` |
+| `QUEUE_NAME` | `webhooks` | The queue name for BullMQ and RabbitMQ |
+| `STORE` | `postgres` | `postgres` or `memory` |
+| `DATABASE_URL` | For Postgres | The connection string |
+| `REDIS_URL` | For BullMQ | The connection string |
+| `RABBITMQ_URL` | For RabbitMQ | The connection string |
+| `SQS_QUEUE_URL` | For SQS | The queue URL |
+| `SQS_ENDPOINT` | AWS | Another SQS API, for a local emulator |
+| `QSTASH_TOKEN` | For QStash | Your token |
+| `QSTASH_CURRENT_SIGNING_KEY` | For QStash | The current signing key |
+| `QSTASH_NEXT_SIGNING_KEY` | For QStash | The next signing key |
+| `QSTASH_DESTINATION` | For QStash | The server's public URL plus `/v1/queue/qstash` |
+| `QSTASH_URL` | `https://qstash.upstash.io` | The QStash API |
+| `ROLE` | `all` | `all`, `api` or `worker` |
+| `PORT` | `4000` | The HTTP port |
+| `WORKER_CONCURRENCY` | `20` | Deliveries each worker sends at once |
+| `DELIVERY_TIMEOUT_MS` | `15000` | How long an endpoint has to answer |
+| `RETRY_DELAYS_MS` | See [retries](/retries) | The waits, separated by commas |
+| `RECOVERY_GRACE_MS` | `300000` | How overdue a delivery must be before it is recovered |
+| `RECOVERY_INTERVAL_MS` | `60000` | How often the recovery loop runs |
+| `ALLOW_PRIVATE_NETWORKS` | `false` | Allows `http` and private addresses |

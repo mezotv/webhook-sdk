@@ -1,0 +1,35 @@
+---
+title: Farm.js
+description: Use Webhook SDK in a Farm.js app, or next to its webhooks package.
+---
+
+[Farm.js](https://farmjs.dev) routes export functions that take a `Request` and return a `Response`, so the route from [Receiving webhooks](/receiving) works as it is. Save it as `src/app/api/hooks/billing/route.ts`.
+
+## With `@farm.js/webhooks`
+
+Farm's [webhooks package](https://farmjs.dev/docs/integrations/webhooks) uses the same signatures. A customer on Farm can verify what you send with `verifyWebhook`, and an event schema types the payload:
+
+```ts src/app/api/hooks/billing/route.ts
+import { verifyWebhook } from "@farm.js/webhooks";
+import { Schema } from "effect";
+import { InvoicePaid } from "./events.ts";
+
+const schema = Schema.toStandardSchemaV1(
+  Schema.Struct({ data: InvoicePaid.data }),
+);
+
+export async function POST(request: Request) {
+  const event = await verifyWebhook(request, {
+    secret: process.env["BILLING_WEBHOOK_SECRET"] ?? "",
+    schema,
+  });
+  console.log(event.id, event.payload.data.invoiceId);
+  return new Response(null, { status: 204 });
+}
+```
+
+It works the other way too. `WebhookVerifier` accepts requests signed with Farm's `signWebhook` if the secret starts with `whsec_`. Use `receive` when the body has `type`, `timestamp` and `data`, and `verify` for any other body.
+
+## Sending from a Farm app
+
+Farm signs a request but leaves retries and the delivery log to you. Call `Webhooks` from a route or a job to get both. Run `worker()` in a process that stays up, or use [QStash](/queues/qstash) or [hosted delivery](/hosted) on a serverless host.
